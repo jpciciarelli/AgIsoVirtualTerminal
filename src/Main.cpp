@@ -86,7 +86,7 @@ AgISOVirtualTerminalApplication::MainWindow::MainWindow(juce::String name,
 	setUsingNativeTitleBar(true);
 	setContentOwned(new ServerMainComponent(serverInternalControlFunction, canDrivers, settings.settingsValueTree(), canLog, vtNumber, screenCaptureDir), true);
 
-#if JUCE_IOS || JUCE_ANDROID
+#if JUCE_IOS || JUCE_ANDROID || JUCE_LINUX
 	setFullScreen(true);
 #else
 	// ServerMainComponent adds a larger corner grip for touch screens
