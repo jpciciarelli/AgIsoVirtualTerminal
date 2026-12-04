@@ -32,6 +32,7 @@ extern "C" __declspec(dllimport) int __stdcall DestroyCaret(void);
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <iterator>
 #include <sstream>
 
@@ -757,8 +758,17 @@ bool ServerMainComponent::perform(const InvocationInfo &info)
 			popupMenu->addTextBlock("Copyright 2023 Adrian Del Grosso and the Open-Agriculture Developers.");
 			popupMenu->addTextBlock("This software is licensed under the GPL-3.0. You may use or change this software, even commercially, but you may not include it as part of closed-source software. Refer to this project's GitHub page for more details on your license obligations. Please retain the original copyright statements found in this software.");
 			popupMenu->addTextBlock("This is an ISO11783-6 virtual terminal server application based on AgIsoStack++ and the JUCE framework. This software is intended to be used for testing ISO11783 applications that consume AgIsoStack libraries, and serves as a reference implementation of our VT server files in AgIsoStack++.");
-			popupMenu->addButton("OK", 0, KeyPress(KeyPress::returnKey, 0, 0));
-			popupMenu->enterModalState(true, ModalCallbackFunction::create(LanguageCommandConfigClosed{ *this }));
+			popupMenu->addButton("OK", 1, KeyPress(KeyPress::returnKey, 0, 0));
+			popupMenu->enterModalState(true, ModalCallbackFunction::create([this](int result) {
+				if (1 == result)
+				{
+					std::cout << "About OK pressed; playing test beep" << std::endl;
+					mAudioDeviceManager.playTestSound();
+				}
+				exitModalState(result);
+				popupMenu.reset();
+				release_text_input_focus();
+			}));
 			retVal = true;
 		}
 		break;
