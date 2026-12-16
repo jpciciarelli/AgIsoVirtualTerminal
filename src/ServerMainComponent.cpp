@@ -36,6 +36,38 @@ extern "C" __declspec(dllimport) int __stdcall DestroyCaret(void);
 #include <iterator>
 #include <sstream>
 
+ServerMainComponent::ButtonSoundPlayer::ButtonSoundPlayer()
+{
+	constexpr double sampleRate = 48000.0;
+	constexpr double frequencyHz = 3000.0;
+	constexpr double durationSeconds = 0.05;
+	constexpr float amplitude = 0.25f;
+	const auto soundLength = static_cast<int>(sampleRate * durationSeconds);
+	AudioBuffer<float> soundBuffer(1, soundLength);
+	const auto phasePerSample = MathConstants<double>::twoPi * frequencyHz / sampleRate;
+
+	for (int sample = 0; sample < soundLength; ++sample)
+	{
+		soundBuffer.setSample(0, sample, amplitude * static_cast<float>(std::sin(sample * phasePerSample)));
+	}
+
+	soundBuffer.applyGainRamp(0, 0, soundLength / 10, 0.0f, 1.0f);
+	soundBuffer.applyGainRamp(0, soundLength - soundLength / 5, soundLength / 5, 1.0f, 0.0f);
+	source = std::make_unique<MemoryAudioSource>(soundBuffer, true, false);
+	transport.setSource(source.get(), 0, nullptr, sampleRate);
+}
+
+void ServerMainComponent::ButtonSoundPlayer::play()
+{
+	transport.setPosition(0.0);
+	transport.start();
+}
+
+juce::AudioSource &ServerMainComponent::ButtonSoundPlayer::getAudioSource() noexcept
+{
+	return transport;
+}
+
 ServerMainComponent::ServerMainComponent(
   std::shared_ptr<isobus::InternalControlFunction> serverControlFunction,
   std::vector<std::shared_ptr<isobus::CANHardwarePlugin>> &canDrivers,
@@ -87,8 +119,12 @@ ServerMainComponent::ServerMainComponent(
 	get_on_change_active_softkey_mask_event_dispatcher().add_listener([this](std::shared_ptr<isobus::VirtualTerminalServerManagedWorkingSet> affectedWorkingSet, std::uint16_t mask, std::uint16_t newSoftKeyMask) { this->on_change_active_softkey_mask_callback(affectedWorkingSet, mask, newSoftKeyMask); });
 
 	alarmFormatManager.registerBasicFormats();
-	mAudioDeviceManager.initialise(0, 1, nullptr, true);
-	alarmPlayer.setSource(&alarmTransport);
+	AudioDeviceManager::AudioDeviceSetup preferredSetupOptions;
+	preferredSetupOptions.sampleRate = 48000;
+	mAudioDeviceManager.initialise(0, 1, nullptr, true, juce::String(), &preferredSetupOptions);
+	audioMixer.addInputSource(&alarmTransport, false);
+	audioMixer.addInputSource(&buttonSoundPlayer.getAudioSource(), false);
+	alarmPlayer.setSource(&audioMixer);
 	mAudioDeviceManager.addAudioCallback(&alarmPlayer);
 	addAndMakeVisible(workingSetSelector);
 	addAndMakeVisible(dataMaskRenderer);
@@ -313,6 +349,11 @@ void ServerMainComponent::send_alarm_ack_command(KeyActivationCode activationCod
 			return;
 		}
 	}
+}
+
+void ServerMainComponent::play_button_sound()
+{
+	buttonSoundPlayer.play();
 }
 
 // A version saved in several files by an older version may have grown on every Store after a Load (#271)

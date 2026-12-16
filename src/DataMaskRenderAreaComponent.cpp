@@ -620,6 +620,8 @@ void DataMaskRenderAreaComponent::mouseDown(const MouseEvent &event)
 
 					if (false == clickedButton->get_option(isobus::Button::Options::Disabled))
 					{
+						ownerServer.play_button_sound();
+
 						ownerServer.focus_touched_object(parentWorkingSet, clickedObject, false);
 						const bool latchable = clickedButton->get_option(isobus::Button::Options::Latchable);
 						// Latched is sent as pressed and unlatched as released, with no repeats

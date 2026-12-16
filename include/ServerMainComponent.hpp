@@ -238,7 +238,21 @@ public:
 	/// scale when they are fitted to the window
 	void apply_window_size_limits();
 
+	void play_button_sound();
+
 private:
+	class ButtonSoundPlayer
+	{
+	public:
+		ButtonSoundPlayer();
+		void play();
+		juce::AudioSource &getAudioSource() noexcept;
+
+	private:
+		std::unique_ptr<MemoryAudioSource> source;
+		AudioTransportSource transport;
+	};
+
 	// VT version 3 and prior can't report a Button or Key as selected (ISO 11783-6 4.6.17)
 	bool can_report_focus(std::shared_ptr<isobus::VTObject> object) const;
 
@@ -404,6 +418,8 @@ private:
 	AudioFormatManager alarmFormatManager;
 	std::unique_ptr<AudioFormatReaderSource> alarmSoundSource;
 	AudioTransportSource alarmTransport; ///< Detached with setSource(nullptr), because stop() sleeps until the audio thread has faded out
+	ButtonSoundPlayer buttonSoundPlayer;
+	MixerAudioSource audioMixer;
 	AudioSourcePlayer alarmPlayer;
 	AudioDeviceManager mAudioDeviceManager;
 	std::unique_ptr<isobus::TimeDateInterface> timeServingInterface;

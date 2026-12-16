@@ -198,6 +198,8 @@ void SoftKeyMaskRenderAreaComponent::mouseDown(const MouseEvent &event)
 
 			if (nullptr != clickedObject)
 			{
+				ownerServer.play_button_sound();
+
 				if (isobus::VirtualTerminalObjectType::Key == clickedObject->get_object_type())
 				{
 					keyCode = std::static_pointer_cast<isobus::Key>(clickedObject)->get_key_code();
