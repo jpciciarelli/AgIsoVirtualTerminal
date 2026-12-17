@@ -134,15 +134,21 @@ ServerMainComponent::ServerMainComponent(
 	vtNumber = vtNumberArg;
 	menuBar.setModel(this);
 	addAndMakeVisible(menuBar);
+	menuRestoreButton.setButtonText(TRANS("Menu"));
+	menuRestoreButton.onClick = [this]() { set_menu_bar_visible(true); mCommandManager.commandStatusChanged(); save_settings(); };
+	addChildComponent(menuRestoreButton);
 	collapseButton.setButtonText(TRANS("Collapse"));
 	collapseButton.onClick = [this]() { collapse_window(); };
 	addAndMakeVisible(collapseButton);
+	menuBar.setVisible(menuBarVisible);
+	collapseButton.setVisible(menuBarVisible);
+	menuRestoreButton.setVisible(!menuBarVisible);
 
 	// Make sure you set the size of the component after
 	// you add any child components.
 	// Includes the menu bar, so a new window opens at exactly 100 %
 	setSize(WorkingSetSelectorComponent::WIDTH + get_data_mask_area_size_x_pixels() + softKeyMaskDimensions.total_width(),
-	        juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight() + minimum_height() + LoggerComponent::HEIGHT);
+	        get_menu_bar_height() + minimum_height() + LoggerComponent::HEIGHT);
 
 	logger.setSize(getWidth(), LoggerComponent::HEIGHT);
 	loggerViewport.setViewedComponent(&logger, false);
@@ -466,7 +472,7 @@ void ServerMainComponent::timerCallback()
 	{
 		canAdapterConnected = isAdapterConnected;
 		canInterfaceRunning = isInterfaceRunning;
-		repaint(getWidth() - CAN_STATUS_INDICATOR_WIDTH, 0, CAN_STATUS_INDICATOR_WIDTH, juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight());
+		repaint(getWidth() - CAN_STATUS_INDICATOR_WIDTH, 0, CAN_STATUS_INDICATOR_WIDTH, get_menu_bar_height());
 	}
 
 	// VT version 4 and later repeat a held touch every 200 ms
@@ -556,7 +562,12 @@ void ServerMainComponent::paint(juce::Graphics &g)
 	// (Our component is opaque, so we must completely fill the background with a solid colour)
 	g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
 
-	auto statusArea = juce::Rectangle<int>(getWidth() - CAN_STATUS_INDICATOR_WIDTH, 0, CAN_STATUS_INDICATOR_WIDTH, juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight());
+	if (!menuBarVisible)
+	{
+		return;
+	}
+
+	auto statusArea = juce::Rectangle<int>(getWidth() - CAN_STATUS_INDICATOR_WIDTH, 0, CAN_STATUS_INDICATOR_WIDTH, get_menu_bar_height());
 	{
 		juce::Graphics::ScopedSaveState backgroundState(g);
 		g.setOrigin(statusArea.getPosition());
@@ -578,12 +589,28 @@ void ServerMainComponent::paint(juce::Graphics &g)
 	g.drawText(statusText, statusArea, juce::Justification::centredLeft);
 }
 
+int ServerMainComponent::get_menu_bar_height() const
+{
+	return menuBarVisible ? juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight() : 0;
+}
+
+void ServerMainComponent::set_menu_bar_visible(bool visible)
+{
+	menuBarVisible = visible;
+	menuBar.setVisible(menuBarVisible);
+	collapseButton.setVisible(menuBarVisible);
+	menuRestoreButton.setVisible(!menuBarVisible);
+	apply_window_size_limits();
+	resized();
+	repaint();
+}
+
 void ServerMainComponent::resized()
 {
 	// This is called when the MainContentComponent is resized.
 	// If you add any child components, this is where you should
 	// update their positions.
-	auto lMenuBarHeight = juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight();
+	auto lMenuBarHeight = get_menu_bar_height();
 	auto lBounds = getLocalBounds();
 
 	// Each area keeps its native size and is magnified around its own top left corner
@@ -617,6 +644,10 @@ void ServerMainComponent::resized()
 	// explicit size, otherwise it stays 0 x 0 and nothing is drawn even when it is made visible.
 	const int loggerTop = lMenuBarHeight + minimum_height();
 	loggerViewport.setBounds(0, loggerTop, getWidth(), juce::jmax(0, getHeight() - loggerTop));
+	menuBar.setVisible(menuBarVisible);
+	collapseButton.setVisible(menuBarVisible);
+	menuRestoreButton.setVisible(!menuBarVisible);
+	menuRestoreButton.setBounds(getWidth() - 72, 2, 68, juce::jmax(18, lMenuBarHeight));
 	auto menuBarArea = lBounds.removeFromTop(lMenuBarHeight).withTrimmedRight(CAN_STATUS_INDICATOR_WIDTH);
 	collapseButton.setBounds(menuBarArea.removeFromRight(COLLAPSE_BUTTON_WIDTH).reduced(2));
 	menuBar.setBounds(menuBarArea);
@@ -680,6 +711,7 @@ void ServerMainComponent::getAllCommands(juce::Array<juce::CommandID> &allComman
 	allCommands.add(static_cast<int>(CommandIDs::RestoreOnAlarm));
 	allCommands.add(static_cast<int>(CommandIDs::FitMasksToWindow));
 	allCommands.add(static_cast<int>(CommandIDs::ScalePoolsToDataMask));
+	allCommands.add(static_cast<int>(CommandIDs::MenuBarVisible));
 #ifdef JUCE_WINDOWS
 	allCommands.add(static_cast<int>(CommandIDs::ConfigureCANHardware));
 #elif JUCE_LINUX
@@ -808,6 +840,12 @@ void ServerMainComponent::getCommandInfo(juce::CommandID commandID, ApplicationC
 		case CommandIDs::ScalePoolsToDataMask:
 		{
 			result.setInfo(TRANS("Scale pools to data mask size"), TRANS("Scales object pools drawn for another data mask size to the configured one, which can also enlarge a pool that leaves space on purpose"), "Control", scalePoolsToDataMask ? ApplicationCommandInfo::CommandFlags::isTicked : 0);
+		}
+		break;
+
+		case CommandIDs::MenuBarVisible:
+		{
+			result.setInfo(TRANS("Menu bar"), TRANS("Shows or hides the application menu bar"), "Control", menuBarVisible ? ApplicationCommandInfo::CommandFlags::isTicked : 0);
 		}
 		break;
 
@@ -1158,6 +1196,15 @@ bool ServerMainComponent::perform(const InvocationInfo &info)
 		}
 		break;
 
+		case static_cast<int>(CommandIDs::MenuBarVisible):
+		{
+			set_menu_bar_visible(!menuBarVisible);
+			mCommandManager.commandStatusChanged();
+			save_settings();
+			retVal = true;
+		}
+		break;
+
 		default:
 			break;
 	}
@@ -1184,6 +1231,7 @@ PopupMenu ServerMainComponent::getMenuForIndex(int index, const juce::String &)
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::RestoreOnAlarm));
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::FitMasksToWindow));
 			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::ScalePoolsToDataMask));
+			retVal.addCommandItem(&mCommandManager, static_cast<int>(CommandIDs::MenuBarVisible));
 		}
 		break;
 
@@ -1711,7 +1759,7 @@ void ServerMainComponent::LanguageCommandConfigClosed::operator()(int result) co
 		{
 			auto dataMaskSize = mParent.popupMenu->getTextEditorContents("Data Mask Size (height and width)");
 			mParent.dataMaskRenderer.setSize(dataMaskSize.getIntValue(), dataMaskSize.getIntValue());
-			mParent.softKeyMaskRenderer.setTopLeftPosition(100 + dataMaskSize.getIntValue(), 4 + juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight());
+			mParent.softKeyMaskRenderer.setTopLeftPosition(100 + dataMaskSize.getIntValue(), 4 + mParent.get_menu_bar_height());
 
 			mParent.softKeyMaskDimensions.columnCount = mParent.popupMenu->getTextEditorContents("Number of Physical Soft Key columns").getIntValue();
 			mParent.softKeyMaskDimensions.rowCount = mParent.popupMenu->getTextEditorContents("Number of Physical Soft Key rows").getIntValue();
@@ -2564,7 +2612,7 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 				isobus::CANStackLogger::warn("Socket CAN interface name not yet configured. Using default of \"can0\"");
 			}
 #endif
-			softKeyMaskRenderer.setTopLeftPosition(100 + dataMaskRenderer.getWidth(), 4 + juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight());
+			softKeyMaskRenderer.setTopLeftPosition(100 + dataMaskRenderer.getWidth(), 4 + get_menu_bar_height());
 			JuceManagedWorkingSetCache::set_softkey_mask_dimension_info(softKeyMaskDimensions);
 		}
 		else if (Identifier("Logging") == child.getType())
@@ -2655,6 +2703,11 @@ void ServerMainComponent::check_load_settings(std::shared_ptr<ValueTree> setting
 			if (!child.getProperty("RestoreOnAlarm").isVoid())
 			{
 				restoreOnAlarm = static_cast<bool>(static_cast<int>(child.getProperty("RestoreOnAlarm")));
+			}
+
+			if (!child.getProperty("MenuBarVisible").isVoid())
+			{
+				menuBarVisible = static_cast<bool>(static_cast<int>(child.getProperty("MenuBarVisible")));
 			}
 
 			if ((!child.getProperty("CollapsedButtonX").isVoid()) && (!child.getProperty("CollapsedButtonY").isVoid()))
@@ -2883,6 +2936,7 @@ void ServerMainComponent::save_settings()
 		}
 		controlSettings.setProperty("FitMasksToWindow", fitMasksToWindow, nullptr);
 		controlSettings.setProperty("ScalePoolsToDataMask", scalePoolsToDataMask, nullptr);
+		controlSettings.setProperty("MenuBarVisible", menuBarVisible, nullptr);
 		controlSettings.setProperty("AlarmAckKey", alarmAckKeyCode, nullptr);
 		controlSettings.setProperty("ShowAckButton", showAckButton, nullptr);
 		controlSettings.setProperty("CheckForUpdates", checkForUpdatesOnStartup, nullptr);
@@ -3074,7 +3128,7 @@ double ServerMainComponent::display_scale() const
 
 	const int availableWidth = getWidth() - WorkingSetSelectorComponent::WIDTH;
 	const int availableHeight = getHeight() -
-	  juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight() -
+	  get_menu_bar_height() -
 	  (loggerViewport.isVisible() ? LoggerComponent::HEIGHT : 0);
 
 	if ((availableWidth <= 0) || (availableHeight <= 0))
@@ -3101,7 +3155,7 @@ void ServerMainComponent::apply_window_size_limits()
 	const double pickerScale = fitMasksToWindow ? MINIMUM_WORKING_SET_SELECTOR_SCALE : 1.0;
 	const int minimumWidth = juce::roundToInt(WorkingSetSelectorComponent::WIDTH * pickerScale) +
 	  juce::roundToInt((get_data_mask_area_size_x_pixels() + softKeyMaskDimensions.total_width()) * maskScale);
-	const int minimumHeight = juce::LookAndFeel::getDefaultLookAndFeel().getDefaultMenuBarHeight() +
+	const int minimumHeight = get_menu_bar_height() +
 	  juce::roundToInt(get_data_mask_area_size_y_pixels() * maskScale);
 
 	// The limits apply to the whole window, including a native title bar and borders
